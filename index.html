@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+
+    <title>Event Sourcing &mdash; nico gräf</title>
+
+    <link rel="stylesheet" href="/node_modules/reveal.js/dist/reset.css" />
+    <link rel="stylesheet" href="/node_modules/reveal.js/dist/reveal.css" />
+    <link
+      rel="stylesheet"
+      href="/node_modules/reveal.js/dist/theme/dracula.css"
+    />
+    <link
+      rel="stylesheet"
+      href="/node_modules/reveal.js/plugin/highlight/monokai.css"
+    />
+
+    <style>
+      :root {
+        --r-heading1-size: 2em;
+      }
+
+      [data-markdown] table {
+        font-size: 24px;
+        border: 1px solid white;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <section>
+          <h1>Introduction to<br />Event Sourcing</h1>
+          <p><small>by nico gräf</small></p>
+        </section>
+
+        <section>
+          <h3>Event Sourcing</h3>
+          <ul>
+            <li>alternative to CRUD</li>
+            <li>changes (events) instead of state</li>
+            <li>think of <em>git</em></li>
+          </ul>
+        </section>
+
+        <section style="background-color: white; border-radius: 0.25em">
+          <img
+            src="img/shopping-cart-screenshot.png"
+            alt="Shopping Cart Screenshot"
+          />
+        </section>
+
+        <section>
+          <section>
+            <h3>... with CRUD</h3>
+            <ul>
+              <li>relational database</li>
+              <li>REST api</li>
+              <li>store current state</li>
+            </ul>
+          </section>
+
+          <section data-auto-animate>
+            <h3 data-id="code-title">CRUD Database</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs sql" data-line-numbers="2-11|13-17">
+CREATE TABLE users (
+    id INT,
+    name VARCHAR(100)
+)
+
+CREATE TABLE products (
+    id INT,
+    name VARCHAR(100),
+    price DECIMAL(10, 2)
+)
+
+CREATE TABLE shopping_carts (
+    user_id INT,
+    product_id INT,
+    quantity INT,
+)
+
+					</code></pre>
+          </section>
+
+          <section data-auto-animate>
+            <h3 data-id="code-title">REST API</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs nohighlight" data-line-numbers="2-5|7-11|13-16|18-24">
+POST /cart/products { "productId": 123, "quantity": 2 }
+
+    INSERT INTO shopping_carts (user_id, product_id, quantity)
+    VALUES (456, 123, 2)
+
+PATCH /cart/product/123 { "quantity": 4 }
+    
+    UPDATE shopping_carts
+    SET quantity = 4
+    WHERE user_id = 456 AND product_id = 123
+  
+DELETE /cart/product/123
+
+    DELETE FROM shopping_carts
+    WHERE user_id = 456 AND product_id = 123
+
+GET /cart
+    
+    SELECT product_id, quantity
+    FROM shopping_carts
+    WHERE user_id = 456
+
+    { "cart": [ { "productId": 123, "quantity": 4 } ] }
+
+					</code></pre>
+          </section>
+
+          <section>
+            <p>feature request</p>
+            <h3>
+              Discount codes for users<br />who added products to their cart<br />but
+              never purchased them
+            </h3>
+          </section>
+
+          <section>
+            <p>UX question</p>
+            <h3>
+              + and - buttons or input field<br />for adjusting product
+              quantities?
+            </h3>
+          </section>
+
+          <section>
+            <p>issue debugging</p>
+            <h3>Why was this product removed from the cart?</h3>
+            <h3 class="fragment">Was it the user or the system?</h3>
+          </section>
+
+          <section>
+            <img
+              src="img/meme-event-sourcing.jpg"
+              alt="Meme about Event Sourcing"
+            />
+          </section>
+        </section>
+
+        <section>
+          <section>
+            <h3>Event</h3>
+            <ul>
+              <li>states a fact</li>
+              <li>something that has happened in the system</li>
+              <li>immutable</li>
+              <li>type + time + relevant information</li>
+              <li>CNCF defines a standard</li>
+            </ul>
+          </section>
+
+          <section data-auto-animate>
+            <h3>Event Example</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs json" data-trim data-line-numbers="2-4,6-9|5">
+{
+    "id": 8875,
+    "type": "cart.product-added",
+    "time": "2026-01-15T10:30:00Z",
+    "subject": "user:456",
+    "data": {
+        "productId": 123,
+        "quantity": 2
+    }
+}
+					</code></pre>
+          </section>
+
+          <section>
+            <h3>Event Store</h3>
+            <ul>
+              <li>database for events</li>
+              <li>append-only</li>
+              <li>no update, no delete</li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>Back to example!</h3>
+          </section>
+        </section>
+
+        <section>
+          <section>
+            <h3>... with Event Sourcing</h3>
+            <ul>
+              <li>relational database as event store</li>
+              <li>command style api</li>
+              <li>store events instead of current state</li>
+            </ul>
+          </section>
+
+          <section data-auto-animate>
+            <h3 data-id="code-title">Event Sourcing Database</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs sql" data-line-numbers="2-11|13-19">
+CREATE TABLE users (
+    id INT,
+    name VARCHAR(100)
+)
+
+CREATE TABLE products (
+    id INT,
+    name VARCHAR(100),
+    price DECIMAL(10, 2)
+)
+
+CREATE TABLE events (
+    id INT,
+    type VARCHAR(100),
+    subject VARCHAR(100),
+    data JSON,
+    time TIMESTAMP
+)
+
+					</code></pre>
+          </section>
+
+          <section data-auto-animate>
+            <h3 data-id="code-title">Command API</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs nohighlight" data-line-numbers="2-5|7-10|12-15|17-19">
+POST /cart/add-product { "productId": 123, "quantity": 2 }
+
+    INSERT INTO events (type, subject, data)
+    VALUES ('product-added', 'user:456', {"productId":123,"quantity":2})
+
+POST /cart/change-quantity { "productId":123, "quantity":4 }
+    
+    INSERT INTO events (type, subject, data)
+    VALUES ('quantity-changed', 'user:456', {"productId":123,"quantity":4})
+  
+POST /cart/remove-product { "productId":123 }
+
+    INSERT INTO events (type, subject, data)
+    VALUES ('product-removed', 'user:456', {"productId":123})
+
+GET /cart
+    
+    ???
+
+					</code></pre>
+          </section>
+
+          <section>
+            <img
+              src="img/meme-event-sourcing-get-cart.jpg"
+              alt="Meme about Event Sourcing GET /cart"
+            />
+          </section>
+
+          <section>
+            <h3>get cart for user 456</h3>
+            <ul>
+              <li>
+                <code>SELECT * FROM events where subject = 'user:456'</code>
+              </li>
+              <li>process events in order of appearance</li>
+              <li>build up cart state</li>
+              <li>return cart to client</li>
+            </ul>
+          </section>
+
+          <section data-auto-animate data-markdown>
+            <script
+              type="text/template"
+              style="font-size: 20px"
+              data-id="code-animation"
+            >
+              ### Example
+
+              | id  | type               | subject  | data                                  | timestamp                          |
+              | --- | ------------------ | -------- | ------------------------------------- | ---------------------------------- |
+              | 1   | _product-added_    | __user:456__ | `{ "productId": 123, "quantity": 2 }` | 2025-01-23 10:00:00                |
+              | 2   | _product-removed_  | __user:123__ | `{ "productId": 456 }`                | 2025-01-23 10:02:00                |
+              | 3   | _quantity-changed_ | __user:456__ | `{ "productId": 123, "quantity": 1 }` | 2025-01-23 10:03:00                |
+              | 4   | _product-added_    | __user:456__ | `{ "productId": 456, "quantity": 2 }` | 2025-01-23 10:03:20                |
+              | 5   | _product-removed_  | __user:456__ | `{ "productId": 123 }`                | 2025-01-23 10:04:00                |
+              | 6   | _product-added_    | __user:789__ | `{ "productId": 789, "quantity": 3 }` | 2025-01-23 10:05:00                |
+              | 7   | _quantity-changed_ | __user:456__ | `{ "productId": 456, "quantity": 3 }` | 2025-01-23 10:09:30                |
+            </script>
+          </section>
+
+          <section data-auto-animate data-markdown>
+            <script
+              type="text/template"
+              style="font-size: 20px"
+              data-id="code-animation"
+            >
+              ### Example
+
+              | id  | type               | subject  | data                                  | timestamp                          |
+              | --- | ------------------ | -------- | ------------------------------------- | ---------------------------------- |
+              | 1   | _product-added_    | __user:456__ | `{ "productId": 123, "quantity": 2 }` | 2025-01-23 10:00:00                |
+              | 3   | _quantity-changed_ | __user:456__ | `{ "productId": 123, "quantity": 1 }` | 2025-01-23 10:03:00                |
+              | 4   | _product-added_    | __user:456__ | `{ "productId": 456, "quantity": 2 }` | 2025-01-23 10:03:20                |
+              | 5   | _product-removed_  | __user:456__ | `{ "productId": 123 }`                | 2025-01-23 10:04:00                |
+              | 7   | _quantity-changed_ | __user:456__ | `{ "productId": 456, "quantity": 3 }` | 2025-01-23 10:09:30                |
+            </script>
+          </section>
+
+          <section data-auto-animate>
+            <h3 data-id="code-title">Event Sourcing API</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs nohighlight" data-line-numbers="17-19">
+POST /cart/add-product { "productId": 123, "quantity": 2 }
+
+    INSERT INTO events (type, subject, data)
+    VALUES ('product-added', 'user:456', {"productId":123,"quantity":2})
+
+POST /cart/change-quantity { "productId":123, "quantity":4 }
+    
+    INSERT INTO events (type, subject, data)
+    VALUES ('quantity-changed', 'user:456', {"productId":123,"quantity":4})
+  
+POST /cart/remove-product { "productId":123 }
+
+    INSERT INTO events (type, subject, data)
+    VALUES ('product-removed', 'user:456', {"productId":123})
+
+GET /cart
+    
+    ???
+
+					</code></pre>
+          </section>
+
+          <section data-auto-animate>
+            <h3 data-id="code-title">Event Sourcing API</h3>
+            <pre
+              data-id="code-animation"
+            ><code class="hljs nohighlight" data-line-numbers="17-23">
+POST /cart/add-product { "productId": 123, "quantity": 2 }
+
+    INSERT INTO events (type, subject, data)
+    VALUES ('product-added', 'user:456', {"productId":123,"quantity":2})
+
+POST /cart/change-quantity { "productId":123, "quantity":4 }
+    
+    INSERT INTO events (type, subject, data)
+    VALUES ('quantity-changed', 'user:456', {"productId":123,"quantity":4})
+  
+POST /cart/remove-product { "productId":123 }
+
+    INSERT INTO events (type, subject, data)
+    VALUES ('product-removed', 'user:456', {"productId":123})
+
+GET /cart
+    
+    SELECT * FROM events where subject = 'user:456'
+
+    ...
+
+    { "cart": [ { "productId": 456, "quantity": 3 } ] }
+
+					</code></pre>
+          </section>
+
+          <section>
+            <p>feature request</p>
+            <h3>
+              Discount codes for users<br />who added products to their cart<br />but
+              never purchased them
+            </h3>
+          </section>
+
+          <section>
+            <p>UX question</p>
+            <h3>
+              + and - buttons or input field<br />for adjusting product
+              quantities?
+            </h3>
+          </section>
+
+          <section>
+            <p>issue debugging</p>
+            <h3>Why was this product removed from the cart?</h3>
+            <h3 class="fragment">Was it the user or the system?</h3>
+          </section>
+
+          <section>
+            <img
+              src="img/meme-event-sourcing-1000-events.jpg"
+              alt="Meme about Event Sourcing and 1000 events"
+            />
+          </section>
+
+          <section data-auto-animate>
+            <h3>Handling a lot of events</h3>
+            <ul>
+              <li>event modelling</li>
+              <li>snapshots</li>
+              <li>optimized databases</li>
+              <li>CQRS</li>
+            </ul>
+          </section>
+
+          <section data-auto-animate>
+            <h3>Handling a lot of events</h3>
+            <ul>
+              <li>event modelling</li>
+              <li>snapshots</li>
+              <li>optimized databases</li>
+              <li><b>CQRS</b></li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>upsides</h3>
+            <ul>
+              <li class="fragment">closer to business domain</li>
+              <!-- DDD / event storming -->
+              <li class="fragment">audit trail & history</li>
+              <!-- compliance -->
+              <li class="fragment">
+                reconstruct state for any given point in time
+              </li>
+              <!-- debugging & analysis -->
+              <li class="fragment">no information is lost</li>
+              <!-- context -->
+              <li class="fragment">
+                good fit for CQRS and event-driven architectures
+              </li>
+              <li class="fragment">ai integration (more context)</li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>downsides</h3>
+            <ul>
+              <li class="fragment">data & storage increase</li>
+              <li class="fragment">replaying gigabytes of events takes time</li>
+              <li class="fragment">can add unnecessary complexity</li>
+              <li class="fragment">old schemas stay forever</li>
+              <li class="fragment">
+                developers need to rethink and be onboarded
+              </li>
+            </ul>
+          </section>
+        </section>
+
+        <section>
+          <section data-auto-animate>
+            <h3>What about AWS?</h3>
+            <ul>
+              <li class="fragment">DynamoDB as Event Store</li>
+              <li class="fragment">subject as partition key</li>
+              <li class="fragment">timestamp or sequence as sort key</li>
+              <li class="fragment">lambda publishes events to SNS topic</li>
+            </ul>
+          </section>
+
+          <section data-auto-animate>
+            <h3>What about AWS?</h3>
+            <img
+              src="img/aws-diagram-01.png"
+              alt="AWS Diagram"
+              style="border-radius: 0.5em"
+            />
+          </section>
+          <section data-auto-animate>
+            <h3>What about AWS?</h3>
+            <img
+              src="img/aws-diagram-02.png"
+              alt="AWS Diagram"
+              style="border-radius: 0.5em"
+            />
+          </section>
+          <section data-auto-animate>
+            <h3>What about AWS?</h3>
+            <img
+              src="img/aws-diagram-03.png"
+              alt="AWS Diagram"
+              style="border-radius: 0.5em"
+            />
+          </section>
+        </section>
+
+        <section data-auto-animate>
+          <h3>Questions?</h3>
+          <img src="img/gif-homer-questions.webp" alt="GIF for Questions" />
+        </section>
+
+        <section data-auto-animate>
+          <h3>Questions?</h3>
+        </section>
+      </div>
+    </div>
+
+    <script src="/node_modules/reveal.js/dist/reveal.js"></script>
+    <script src="/node_modules/reveal.js/plugin/markdown/markdown.js"></script>
+    <script src="/node_modules/reveal.js/plugin/highlight/highlight.js"></script>
+    <script>
+      Reveal.initialize({
+        hash: true,
+        progress: false,
+        controls: false,
+        width: 1200,
+        plugins: [RevealMarkdown, RevealHighlight],
+      });
+    </script>
+  </body>
+</html>
